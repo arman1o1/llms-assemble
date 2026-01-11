@@ -18,7 +18,7 @@ Designed for **side-by-side evaluation, qualitative analysis, and prompt experim
 
 ## ✨ Features
 
-* **Multi-LLM Comparison:** Query OpenAI, Anthropic, Google, Groq, and Perplexity in parallel.
+* **Multi-LLM Comparison:** Query OpenAI, Anthropic, Google, xAI Grok, and Perplexity in parallel.
 * **Chairman Mode:** Enable models to critique, discuss, and respond to each other’s outputs.
 * **Real-Time Streaming:** View responses as they arrive.
 * **Secure by Default:** API keys are stored in-memory only.
@@ -34,7 +34,7 @@ Designed for **side-by-side evaluation, qualitative analysis, and prompt experim
   * OpenAI
   * Anthropic
   * Google
-  * Groq
+  * xAI (Grok)
   * Perplexity
 
 ---
@@ -75,7 +75,7 @@ You can provide API keys either via the UI or by creating a `.env` file.
 OPENAI_API_KEY=sk-...
 ANTHROPIC_API_KEY=sk-ant-...
 GOOGLE_API_KEY=AIza...
-GROQ_API_KEY=gsk_...
+XAI_API_KEY=xai-...
 PERPLEXITY_API_KEY=pplx-...
 ```
 
