@@ -3,7 +3,6 @@ import os
 from typing import Dict, Optional, List
 import json
 import random
-import asyncio 
 import threading
 
 # Try to import required packages
@@ -12,11 +11,11 @@ try:
     from openai import OpenAI
     import google.generativeai as genai
     import anthropic
-    from groq import Groq
+    # Note: xAI Grok uses OpenAI-compatible API, no separate SDK needed
     OPENAI_AVAILABLE = True
 except ImportError:
     print("Some packages not installed. Please install with:")
-    print("pip install openai google-generativeai anthropic groq python-dotenv")
+    print("pip install openai google-generativeai anthropic python-dotenv")
     OPENAI_AVAILABLE = False
 
 # Load environment variables if .env exists
@@ -29,48 +28,51 @@ except ImportError:
 
 # Configuration
 # REMOVED: CONFIG_FILE = "llm_config.json"
-SUPPORTED_PROVIDERS = ["OpenAI", "Anthropic", "Google", "Groq", "Perplexity"]
+SUPPORTED_PROVIDERS = ["OpenAI", "Anthropic", "Google", "xAI", "Perplexity"]
 
-# Model lists as per instructions
+# Model lists - Updated January 2026 with latest production models
 OPENAI_MODELS = [
-    "gpt-5.1",
-    "gpt-5-mini",
-    "gpt-5-nano",
-    "gpt-4.1",
-    "gpt-4o",
-    "gpt-4o-mini",
+    "gpt-5.1",           # Latest GPT-5 series (Nov 2025)
+    "gpt-5",             # GPT-5 (Aug 2025)
+    "gpt-5-mini",        # Compact GPT-5 variant
+    "o3",                # Flagship reasoning model (Apr 2025)
+    "o4-mini",           # Fast reasoning model (Apr 2025)
+    "o3-mini",           # Cost-efficient reasoning (Jan 2025)
+    "gpt-4o",            # Multimodal omni model
+    "gpt-4o-mini",       # Compact omni model
 ]
 
 ANTHROPIC_MODELS = [
-    "claude-opus-4.5",
-    "claude-sonnet-4.5",
-    "claude-haiku-4.5",
-    "claude-opus-4.1",
-    "claude-sonnet-4",
+    "claude-opus-4.5",   # Most intelligent (Nov 2025)
+    "claude-sonnet-4.5", # Best for coding/agents (Sep 2025)
+    "claude-haiku-4.5",  # Fast & efficient (Oct 2025)
+    "claude-opus-4.1",   # High capability (Aug 2025)
+    "claude-sonnet-4",   # Hybrid reasoning (May 2025)
 ]
 
 GOOGLE_MODELS = [
-    "gemini-3-pro-preview",
-    "gemini-2.5-pro",
-    "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
+    "gemini-3-pro",          # Latest Gemini 3 (Nov 2025)
+    "gemini-3-flash-preview",# Preview with enhanced visual (Dec 2025)
+    "gemini-2.5-pro",        # Advanced with adaptive thinking (Jun 2025)
+    "gemini-2.5-flash",      # Default model (Jun 2025)
+    "gemini-2.0-flash",      # Stable release (Feb 2025)
 ]
 
-GROQ_MODELS = [
-    "grok-4-1-fast-reasoning",
-    "grok-4-1-fast-non-reasoning",
-    "grok-4",
-    "grok-3",
-    "grok-3-mini",
+# xAI Grok models - OpenAI-compatible API at api.x.ai
+XAI_MODELS = [
+    "grok-4.1",              # Latest with 2M context (Nov 2025)
+    "grok-4.1-fast",         # Fast variant for agentic tasks
+    "grok-4",                # Standard model (Aug 2025)
+    "grok-3",                # Powerful reasoning (Feb 2025)
+    "grok-3-mini",           # Efficient variant
+    "grok-2-image-1212",     # Image generation
 ]
 
 PERPLEXITY_MODELS = [
-    "sonar",
-    "sonar-pro",
-    "sonar-reasoning",
-    "sonar-reasoning-pro",
-    "sonar-deep-research",
-    "r1-1776"
+    "sonar",                # Lightweight, fast web search
+    "sonar-pro",            # Advanced factuality, more citations
+    "sonar-reasoning-pro",  # Multi-step reasoning (replaces sonar-reasoning)
+    "sonar-deep-research",  # Deep agentic research
 ]
 
 class LLMClient:
@@ -88,8 +90,8 @@ class LLMClient:
                 "OpenAI": {"api_key": "", "model": "gpt-4o-mini"},
                 "Anthropic": {"api_key": "", "model": "claude-opus-4.5"},
                 "Google": {"api_key": "", "model": "gemini-2.5-flash"},
-                "Groq": {"api_key": "", "model": "grok-4"},
-                "Perplexity": {"api_key": "", "model": "sonar-reasoning"}
+                "xAI": {"api_key": "", "model": "grok-4"},
+                "Perplexity": {"api_key": "", "model": "sonar-reasoning-pro"}
             },
             "active_providers": SUPPORTED_PROVIDERS,
             "temperature": 0.7,
@@ -102,7 +104,7 @@ class LLMClient:
             "OpenAI": os.getenv("OPENAI_API_KEY", ""),
             "Anthropic": os.getenv("ANTHROPIC_API_KEY", ""),
             "Google": os.getenv("GOOGLE_API_KEY", ""),
-            "Groq": os.getenv("GROQ_API_KEY", ""),
+            "xAI": os.getenv("XAI_API_KEY", ""),
             "Perplexity": os.getenv("PERPLEXITY_API_KEY", "")
         }
         
@@ -136,9 +138,12 @@ class LLMClient:
             genai.configure(api_key=providers["Google"]["api_key"])
             self.clients["Google"] = genai
         
-        # Initialize Groq client
-        if providers["Groq"]["api_key"]:
-            self.clients["Groq"] = Groq(api_key=providers["Groq"]["api_key"])
+        # Initialize xAI Grok client (OpenAI-compatible API)
+        if providers["xAI"]["api_key"]:
+            self.clients["xAI"] = OpenAI(
+                api_key=providers["xAI"]["api_key"],
+                base_url="https://api.x.ai/v1"
+            )
         
         # Initialize Perplexity client (using OpenAI client with Perplexity endpoint)
         if providers["Perplexity"]["api_key"]:
@@ -190,18 +195,18 @@ class LLMClient:
         except Exception as e:
             return f"Google Error: {str(e)}"
     
-    def query_groq(self, prompt: str) -> str:
-        """Query Groq models"""
+    def query_xai(self, prompt: str) -> str:
+        """Query xAI Grok models"""
         try:
-            response = self.clients["Groq"].chat.completions.create(
-                model=self.config["providers"]["Groq"]["model"],
+            response = self.clients["xAI"].chat.completions.create(
+                model=self.config["providers"]["xAI"]["model"],
                 messages=[{"role": "user", "content": prompt}],
                 temperature=self.config["temperature"],
                 max_tokens=self.config["max_tokens"]
             )
             return response.choices[0].message.content
         except Exception as e:
-            return f"Groq Error: {str(e)}"
+            return f"xAI Error: {str(e)}"
     
     def query_perplexity(self, prompt: str) -> str:
         """Query Perplexity models"""
@@ -232,8 +237,8 @@ class LLMClient:
                 results[provider] = self.query_anthropic(prompt)
             elif provider == "Google":
                 results[provider] = self.query_google(prompt)
-            elif provider == "Groq":
-                results[provider] = self.query_groq(prompt)
+            elif provider == "xAI":
+                results[provider] = self.query_xai(prompt)
             elif provider == "Perplexity":
                 results[provider] = self.query_perplexity(prompt)
         
@@ -250,8 +255,8 @@ class LLMClient:
             return self.query_anthropic(prompt)
         elif provider == "Google":
             return self.query_google(prompt)
-        elif provider == "Groq":
-            return self.query_groq(prompt)
+        elif provider == "xAI":
+            return self.query_xai(prompt)
         elif provider == "Perplexity":
             return self.query_perplexity(prompt)
         return f"Unknown provider: {provider}"
@@ -458,14 +463,14 @@ Final Verdict:"""
     progress(1.0, desc="Discussion complete")
     yield initial_text, critiques_text, chairman_verdict
 
-def update_api_keys(openai_key, anthropic_key, google_key, groq_key, perplexity_key,
-                   openai_model, anthropic_model, google_model, groq_model, perplexity_model):
+def update_api_keys(openai_key, anthropic_key, google_key, xai_key, perplexity_key,
+                   openai_model, anthropic_model, google_model, xai_model, perplexity_model):
     """Update API keys for all providers - TEMPORARY IN-MEMORY ONLY"""
     updates = [
         ("OpenAI", openai_key, openai_model),
         ("Anthropic", anthropic_key, anthropic_model),
         ("Google", google_key, google_model),
-        ("Groq", groq_key, groq_model),
+        ("xAI", xai_key, xai_model),
         ("Perplexity", perplexity_key, perplexity_model)
     ]
     
@@ -480,7 +485,7 @@ def update_api_keys(openai_key, anthropic_key, google_key, groq_key, perplexity_
 
 def update_settings(temperature, max_tokens, active_providers, chairman_provider,
                     openai_model_setting, anthropic_model_setting, google_model_setting, 
-                    groq_model_setting, perplexity_model_setting):
+                    xai_model_setting, perplexity_model_setting):
     """Update generation settings - TEMPORARY IN-MEMORY ONLY"""
     llm_client.update_settings(temperature, max_tokens)
     llm_client.update_active_providers(active_providers)
@@ -491,7 +496,7 @@ def update_settings(temperature, max_tokens, active_providers, chairman_provider
         ("OpenAI", openai_model_setting),
         ("Anthropic", anthropic_model_setting),
         ("Google", google_model_setting),
-        ("Groq", groq_model_setting),
+        ("xAI", xai_model_setting),
         ("Perplexity", perplexity_model_setting)
     ]
     
@@ -515,7 +520,7 @@ def load_current_settings():
         providers["OpenAI"]["model"],
         providers["Anthropic"]["model"],
         providers["Google"]["model"],
-        providers["Groq"]["model"],
+        providers["xAI"]["model"],
         providers["Perplexity"]["model"],
         config["temperature"],
         config["max_tokens"],
@@ -524,7 +529,7 @@ def load_current_settings():
         providers["OpenAI"]["model"],  # For settings tab dropdown
         providers["Anthropic"]["model"],  # For settings tab dropdown
         providers["Google"]["model"],  # For settings tab dropdown
-        providers["Groq"]["model"],  # For settings tab dropdown
+        providers["xAI"]["model"],  # For settings tab dropdown
         providers["Perplexity"]["model"]  # For settings tab dropdown
     )
 
@@ -716,16 +721,16 @@ with gr.Blocks(title="LLMs-Assemble App") as app:
                     value="gemini-2.5-flash"
                 )
                 
-                gr.Markdown("#### Groq")
-                groq_key = gr.Textbox(
-                    label="Groq API Key",
+                gr.Markdown("#### xAI Grok")
+                xai_key = gr.Textbox(
+                    label="xAI API Key",
                     type="password",
-                    placeholder="gsk_...",
+                    placeholder="xai-...",
                     value=""
                 )
-                groq_model = gr.Dropdown(
+                xai_model = gr.Dropdown(
                     label="Model",
-                    choices=GROQ_MODELS,
+                    choices=XAI_MODELS,
                     value="grok-4"
                 )
             
@@ -740,7 +745,7 @@ with gr.Blocks(title="LLMs-Assemble App") as app:
                 perplexity_model = gr.Dropdown(
                     label="Model",
                     choices=PERPLEXITY_MODELS,
-                    value="sonar-reasoning"
+                    value="sonar-reasoning-pro"
                 )
         
         update_keys_btn = gr.Button("Update API Keys (In-memory only)", variant="primary")
@@ -749,8 +754,8 @@ with gr.Blocks(title="LLMs-Assemble App") as app:
         update_keys_btn.click(
             fn=update_api_keys,
             inputs=[
-                openai_key, anthropic_key, google_key, groq_key, perplexity_key,
-                openai_model, anthropic_model, google_model, groq_model, perplexity_model
+                openai_key, anthropic_key, google_key, xai_key, perplexity_key,
+                openai_model, anthropic_model, google_model, xai_model, perplexity_model
             ],
             outputs=key_update_status
         )
@@ -797,15 +802,15 @@ with gr.Blocks(title="LLMs-Assemble App") as app:
                 choices=GOOGLE_MODELS,
                 value="gemini-2.5-flash"
             )
-            groq_model_setting = gr.Dropdown(
-                label="Groq Model",
-                choices=GROQ_MODELS,
+            xai_model_setting = gr.Dropdown(
+                label="xAI Grok Model",
+                choices=XAI_MODELS,
                 value="grok-4"
             )
             perplexity_model_setting = gr.Dropdown(
                 label="Perplexity Model",
                 choices=PERPLEXITY_MODELS,
-                value="sonar-reasoning"
+                value="sonar-reasoning-pro"
             )
         
         update_settings_btn = gr.Button("Update Settings (In-memory only)", variant="primary")
@@ -816,7 +821,7 @@ with gr.Blocks(title="LLMs-Assemble App") as app:
             inputs=[
                 temperature_setting, max_tokens_setting, active_providers, chairman_setting,
                 openai_model_setting, anthropic_model_setting, google_model_setting,
-                groq_model_setting, perplexity_model_setting
+                xai_model_setting, perplexity_model_setting
             ],
             outputs=settings_status
         )
@@ -825,11 +830,11 @@ with gr.Blocks(title="LLMs-Assemble App") as app:
         refresh_btn.click(
             fn=load_current_settings,
             outputs=[
-                openai_key, anthropic_key, google_key, groq_key, perplexity_key,
-                openai_model, anthropic_model, google_model, groq_model, perplexity_model,
+                openai_key, anthropic_key, google_key, xai_key, perplexity_key,
+                openai_model, anthropic_model, google_model, xai_model, perplexity_model,
                 temperature_setting, max_tokens_setting, active_providers, chairman_setting,
                 openai_model_setting, anthropic_model_setting, google_model_setting,
-                groq_model_setting, perplexity_model_setting
+                xai_model_setting, perplexity_model_setting
             ]
         )
 
